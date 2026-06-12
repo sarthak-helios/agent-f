@@ -214,6 +214,12 @@
               "name": "work_order_ref",
               "value": "={{ $json.workorderid || $json.body?.workorderid || $json.query?.workorderid }}",
               "type": "string"
+            },
+            {
+              "id": "domain_config",
+              "name": "domain_config",
+              "value": "={{ $json.body?.domain_config || {} }}",
+              "type": "object"
             }
           ]
         },
