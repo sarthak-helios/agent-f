@@ -1,0 +1,169 @@
+{
+  "name": "API - List Work Orders",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "fieldops/workorders",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "10e9875b-57c3-4f7c-bd90-f5c55358f94b",
+      "name": "Webhook",
+      "webhookId": "2b9c12ad-dd84-4782-8b84-4d43b60f525c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nfunction getFirstDefined(obj, keys) {\n  for (const k of keys) {\n    if (obj && Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== \"\") {\n      return obj[k];\n    }\n  }\n  return \"\";\n}\nfunction pickWorkOrderId(r) {\n  const keys = Object.keys(r || {});\n  const bomKey = keys.find(k => k.replace(/^\\uFEFF/, \"\") === \"workorderid\");\n  if (bomKey) return r[bomKey];\n  return getFirstDefined(r, [\n    \"workorderid\",\n    \"work_order_id\",\n    \"workorder_id\",\n    \"work_order_ref\",\n    \"workorderref\",\n    \"workOrderId\",\n    \"WorkOrderId\",\n  ]);\n}\nfunction pickField(r, candidates) {\n  return getFirstDefined(r, candidates);\n}\nconst items = rows.map(r => ({\n  workorderid: pickWorkOrderId(r),\n  jobtype: pickField(r, [\"jobtype\", \"job_type\"]),\n  priority: pickField(r, [\"priority\"]),\n  location: pickField(r, [\"location\"]),\n  appointmentwindow: pickField(r, [\"appointmentwindow\", \"appointment_window\"]),\n  customer_id: pickField(r, [\"customer_id\", \"customerid\"]),\n  customer_name: pickField(r, [\"customer_name\", \"customername\"]),\n  customer_type: pickField(r, [\"customer_type\", \"customertype\"]),\n  contact_person: pickField(r, [\"contact_person\", \"contactperson\"]),\n  contact_phone: pickField(r, [\"contact_phone\", \"contactphone\"]),\n  contact_email: pickField(r, [\"contact_email\", \"contactemail\"]),\n  plan_name: pickField(r, [\"plan_name\", \"planname\"]),\n  plan_speed: pickField(r, [\"plan_speed\", \"planspeed\"]),\n  monthly_value: pickField(r, [\"monthly_value\", \"monthlyvalue\"]),\n  contract_end_date: pickField(r, [\"contract_end_date\", \"contractenddate\"]),\n  tenure_since: pickField(r, [\"tenure_since\", \"tenuresince\"]),\n}));\nconst cleaned = items.filter(x => x.workorderid && String(x.workorderid).trim().length > 0);\nreturn [{\n  json: {\n    items: cleaned,\n    audit: {\n      source_label: \"csv_upload\",\n      generated_at: new Date().toISOString(),\n      row_count: cleaned.length\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "d3cb2860-8cfa-472a-bd11-2df4e7a55994",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:3080"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type"
+              }
+            ]
+          },
+          "enableStreaming": true
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        0
+      ],
+      "id": "bcff4dc8-f161-49f2-9500-1caeaa72931d",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "options": {
+          "headerRow": true
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "dbc3e574-3a9e-4c9c-aa2a-1df02606af38",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://drive.google.com/file/d/1_VY-N038Ns6DFpi6KEkMzJbZOuocrVOi/view?usp=drive_link",
+          "__regex": "https:\\/\\/(?:drive|docs)\\.google\\.com(?:\\/.*|)\\/d\\/([0-9a-zA-Z\\-_]+)(?:\\/.*|)"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ac406ddb-1fda-4f4d-b28a-d9c8b6c28a98",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "y0DsE8OvEFKgW5jN",
+          "name": "Google Drive - HS"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9b165c65-80d0-482b-b950-24c69dea7d7b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "HGQHrOqVKvKqNn4w",
+  "tags": []
+}

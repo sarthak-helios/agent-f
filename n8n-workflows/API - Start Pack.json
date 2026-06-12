@@ -1,0 +1,348 @@
+{
+  "name": "API - Start Pack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fieldops/start-pack",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3b19a8b3-74c4-43d2-bcc1-347f0f7554a5",
+      "name": "Webhook",
+      "webhookId": "18f2c975-53ff-45ee-abae-21e48b5099a8"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "B0SuTpdUGNn0ajzB",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/B0SuTpdUGNn0ajzB",
+          "cachedResultName": "FSM – MicroAgent 01 – Context Collector"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c700f32f-1224-45ee-b370-9ef740cfbbbc",
+      "name": "Call 'FSM – MicroAgent 01 – Context Collector'"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:3080"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "416faecc-2113-4e63-9f54-ba8a4c4bed89",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "fRFH4gs9qbosaZwh",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/fRFH4gs9qbosaZwh",
+          "cachedResultName": "FSM – MicroAgent 02 – Brief Writer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        0
+      ],
+      "id": "e14c118d-e9c3-4c58-a0ea-8476945e04f0",
+      "name": "Call 'FSM – MicroAgent 02 – Brief Writer'",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "ujvSOjhHW6puI5Ai",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/ujvSOjhHW6puI5Ai",
+          "cachedResultName": "FMS – MicroAgent 03 – Next Best Action Planner"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        0
+      ],
+      "id": "833b71f3-8edd-435a-af7a-bce3c60ac08b",
+      "name": "Call 'FMS – MicroAgent 03 – Next Best Action Planner'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "TWQsj9z12Lwk0Dz1",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/TWQsj9z12Lwk0Dz1",
+          "cachedResultName": "FSM – MicroAgent 04 – Carry List Builder"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "cac1317f-c7df-494b-b7a9-c825da740f05",
+      "name": "Call 'FSM – MicroAgent 04 – Carry List Builder'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "GlzWVGsLZ7UfjVfh",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/GlzWVGsLZ7UfjVfh",
+          "cachedResultName": "FSM – MicroAgent 05 – Start-of-Visit Orchestrator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "fdcf67b0-ce4b-41d3-9b37-c09d2fba51e5",
+      "name": "Call 'FSM – MicroAgent 05 – Start-of-Visit Orchestrator'"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c75ea41-7950-493b-9974-35081a7e00f1",
+              "name": "workorderid",
+              "value": "={{ $json.workorderid || $json.body?.workorderid || $json.query?.workorderid }}",
+              "type": "string"
+            },
+            {
+              "id": "1cb7a985-8106-420a-b097-336c57c4a7e1",
+              "name": "work_order_ref",
+              "value": "={{ $json.workorderid || $json.body?.workorderid || $json.query?.workorderid }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3c4d877e-19e0-4101-8439-afc654699fd3",
+      "name": "Set - workorderid"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = $input.first()?.json || {};\nconst pack = out.start_of_visit_pack || out;\nreturn [{ json: pack }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        0
+      ],
+      "id": "98cae8e7-1bc1-4131-8745-f5ed77f5523d",
+      "name": "Validator"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set - workorderid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 01 – Context Collector'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 02 – Brief Writer'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 02 – Brief Writer'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FMS – MicroAgent 03 – Next Best Action Planner'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FMS – MicroAgent 03 – Next Best Action Planner'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 04 – Carry List Builder'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 04 – Carry List Builder'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 05 – Start-of-Visit Orchestrator'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 05 – Start-of-Visit Orchestrator'": {
+      "main": [
+        [
+          {
+            "node": "Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - workorderid": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 01 – Context Collector'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validator": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "73d4d0eb-ab1f-4c8c-b4c3-d7b7a4e04bca",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "GH4FI47EVKpiRpVj",
+  "tags": []
+}

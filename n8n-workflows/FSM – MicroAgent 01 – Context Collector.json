@@ -1,0 +1,179 @@
+{
+  "name": "FSM – MicroAgent 01 – Context Collector",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "headerRow": true
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        -48
+      ],
+      "id": "686f3256-c763-4303-9686-4b9fb0a0bd7c",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v) {\n  if (v === null || v === undefined) return \"\";\n  return String(v).trim();\n}\n\nfunction historyFromRow(r) {\n  return [s(r.history_1), s(r.history_2), s(r.history_3)].filter(Boolean);\n}\n\nconst nowIso = new Date().toISOString();\n\nreturn $input.all().map((item) => {\n  const r = item.json;\n  const workOrderRef = s(r.work_order_id);\n\n  const work_order_context = {\n    work_order_ref: workOrderRef || \"WO-UNKNOWN\",\n    job: {\n      job_type: s(r.job_type),\n      priority: s(r.priority),\n      location: s(r.location),\n      appointment_window: s(r.appointment_window),\n    },\n    asset: {\n      type: s(r.asset_type),\n      model: s(r.asset_model),\n      serial_number: s(r.serial_number),\n    },\n    issue: {\n      issue_reported: s(r.issue_reported),\n      customer_notes: s(r.customer_notes),\n      access_notes: s(r.access_notes),\n      history_notes: historyFromRow(r),\n    },\n    customer: {\n      customer_id: s(r.customer_id),\n      name: s(r.customer_name),\n      type: s(r.customer_type),\n      contact_person: s(r.contact_person),\n      contact_phone: s(r.contact_phone),\n      contact_email: s(r.contact_email),\n      plan_name: s(r.plan_name),\n      plan_speed: s(r.plan_speed),\n      monthly_value: s(r.monthly_value),\n      contract_end_date: s(r.contract_end_date),\n      tenure_since: s(r.tenure_since),\n    },\n    audit: {\n      generated_at: nowIso,\n      source_label: \"csv_upload\",\n      workflow: \"FWOS – MicroAgent 01 – Context Collector\",\n      warnings: [],\n    },\n  };\n\n  if (!workOrderRef) {\n    work_order_context.audit.warnings.push(\n      \"Missing work_order_id. Every output must reference a work order.\"\n    );\n  }\n\n  return { json: { work_order_context } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        -48
+      ],
+      "id": "f249f9ff-d384-42b3-9a87-c8b515d16f53",
+      "name": "Normalize to work_order_context"
+    },
+    {
+      "parameters": {
+        "jsCode": "const triggerName = \"When Executed by Another Workflow\";\nconst triggerJson = $item(0).$node?.[triggerName]?.json || {};\n\n// selected id could be sent under any of these\nconst selectedIdRaw =\n  triggerJson.workorderid ??\n  triggerJson.work_order_id ??\n  triggerJson.work_order_ref ??\n  triggerJson.body?.workorderid ??\n  \"\";\n\nconst selectedId = String(selectedIdRaw).trim();\n\nif (!selectedId) {\n  return [{\n    json: {\n      error: \"Select Work Order: missing selected id in workflow input\",\n      triggerKeys: Object.keys(triggerJson),\n      triggerPreview: triggerJson\n    }\n  }];\n}\n\n// Pattern for your telecom IDs. If yours differs, this still works because we also use selectedId.\nconst looksLikeWorkOrder = (v) => {\n  const s = String(v ?? \"\").trim();\n  return s.length >= 8 && (s.startsWith(\"WO-\") || s.includes(\"TEL\"));\n};\n\nfunction getAllPaths(obj, prefix = \"\", out = []) {\n  if (!obj || typeof obj !== \"object\") return out;\n  for (const k of Object.keys(obj)) {\n    const val = obj[k];\n    const p = prefix ? `${prefix}.${k}` : k;\n    out.push({ path: p, value: val });\n    if (val && typeof val === \"object\" && !Array.isArray(val)) {\n      getAllPaths(val, p, out);\n    }\n  }\n  return out;\n}\n\n// Find which path in the row contains the work order id\nfunction findIdPath(sampleRows) {\n  // Try first 5 rows\n  const rows = sampleRows.slice(0, 5).map(r => r?.json ?? r).filter(Boolean);\n\n  // Gather candidate paths that look like they hold work order ids\n  const candidateScores = new Map();\n\n  for (const row of rows) {\n    const paths = getAllPaths(row);\n    for (const { path, value } of paths) {\n      if (!looksLikeWorkOrder(value)) continue;\n\n      // boost if equals selectedId, else smaller boost if looks like WO id\n      const v = String(value).trim();\n      const scoreAdd = (v === selectedId) ? 10 : 1;\n\n      candidateScores.set(path, (candidateScores.get(path) || 0) + scoreAdd);\n    }\n  }\n\n  // Pick best scoring path\n  let bestPath = null;\n  let bestScore = -1;\n\n  for (const [path, score] of candidateScores.entries()) {\n    if (score > bestScore) {\n      bestScore = score;\n      bestPath = path;\n    }\n  }\n\n  return bestPath;\n}\n\nfunction getByPath(obj, path) {\n  const parts = path.split(\".\");\n  let cur = obj;\n  for (const p of parts) {\n    if (!cur || typeof cur !== \"object\") return undefined;\n    cur = cur[p];\n  }\n  return cur;\n}\n\nconst idPath = findIdPath(items);\n\nif (!idPath) {\n  // Return debug info instead of throwing (so you always see output)\n  const first = items[0]?.json ?? items[0];\n  return [{\n    json: {\n      error: \"Select Work Order: could not detect id field/path from CSV rows\",\n      selectedId,\n      firstRowType: typeof first,\n      firstRowKeys: first && typeof first === \"object\" ? Object.keys(first) : null,\n      firstRowPreview: first\n    }\n  }];\n}\n\nconst matched = items.filter(it => {\n  const row = it?.json ?? it;\n  const v = getByPath(row, idPath);\n  return String(v ?? \"\").trim() === selectedId;\n});\n\nif (!matched.length) {\n  const sampleVals = items.slice(0, 10).map(it => {\n    const row = it?.json ?? it;\n    return String(getByPath(row, idPath) ?? \"\").trim();\n  }).filter(Boolean);\n\n  return [{\n    json: {\n      error: \"Select Work Order: detected id path but no match found\",\n      selectedId,\n      detectedIdPath: idPath,\n      sampleDetectedIds: sampleVals\n    }\n  }];\n}\n\nreturn matched;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        -48
+      ],
+      "id": "c5636364-6f60-4eb7-9278-c363e58a0714",
+      "name": "Select Work Order"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e6b43ed0-cb5b-459b-bc9c-2bbdee0f449b",
+              "name": "work_order_context",
+              "value": "={{ $json.work_order_context }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1072,
+        -48
+      ],
+      "id": "24087c5d-2c0b-4cf4-bf1d-a466698cc2c0",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://drive.google.com/file/d/1_VY-N038Ns6DFpi6KEkMzJbZOuocrVOi/view?usp=drive_link",
+          "__regex": "https:\\/\\/(?:drive|docs)\\.google\\.com(?:\\/.*|)\\/d\\/([0-9a-zA-Z\\-_]+)(?:\\/.*|)"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        176,
+        -48
+      ],
+      "id": "fec1800d-8265-4475-9ba7-a52f6a5608fa",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "y0DsE8OvEFKgW5jN",
+          "name": "Google Drive - HS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -48,
+        -48
+      ],
+      "id": "5eea4da4-f5a1-4371-bac5-d13e4be4f70a",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Normalize to work_order_context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize to work_order_context": {
+      "main": [
+        [
+          {
+            "node": "Select Work Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Work Order": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e53b1a38-e955-419a-9713-46b0ca237a94",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "B0SuTpdUGNn0ajzB",
+  "tags": []
+}

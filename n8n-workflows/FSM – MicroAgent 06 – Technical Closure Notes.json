@@ -1,0 +1,81 @@
+{
+  "name": "FSM – MicroAgent 06 – Technical Closure Notes",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e605aab0-40de-4c60-9cce-c3b4da13d3e7",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 06 — Technical Closure Note (v2 — production)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"MicroAgent 06: missing work_order_context/work_order_ref\");\n}\n\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\nconst tech_closure_note = String($json.tech_closure_note || \"\").trim();\n\nif (!tech_closure_note) {\n  throw new Error(\"MicroAgent 06: tech_closure_note is empty. Technician must provide a closure note before generating.\");\n}\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    audit: {\n      generated_at: new Date().toISOString(),\n      workflow: \"FWOS – MicroAgent 06 – Technical Closure Note\"\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "652a9884-824b-484f-9bdd-1085e978e7e4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctxOut = $input.first().json;\nconst original = $node[\"When Executed by Another Workflow\"].json;\nconst tech_closure_note = String(\n  original.tech_closure_note ||\n  original.body?.tech_closure_note ||\n  \"\"\n).trim();\n\n// nba_checklist may arrive as a JSON string between workflows\nlet nba_checklist = original.nba_checklist || original.body?.nba_checklist || [];\nif (typeof nba_checklist === \"string\") {\n  try { nba_checklist = JSON.parse(nba_checklist); } catch(e) { nba_checklist = []; }\n}\nif (!Array.isArray(nba_checklist)) nba_checklist = [];\n\nlet ctx = ctxOut.work_order_context;\nif (typeof ctx === \"string\") {\n  try { ctx = JSON.parse(ctx); } catch { throw new Error(\"work_order_context string is not valid JSON\"); }\n}\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Missing work_order_context/work_order_ref after Context Collector\");\nif (!tech_closure_note) throw new Error(\"Missing tech_closure_note in workflow input\");\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "057e14ce-b903-4a12-8c33-90c09d175f99",
+      "name": "Code in JavaScript1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "6586617d-7dc8-4980-823a-c32ef84c349f",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "EHeITwCCCnisgaZW",
+  "tags": []
+}

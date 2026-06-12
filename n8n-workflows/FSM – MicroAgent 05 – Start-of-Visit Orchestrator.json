@@ -1,0 +1,57 @@
+{
+  "name": "FSM – MicroAgent 05 – Start-of-Visit Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d97a2e46-5b15-433c-9875-ec624e8f3406",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v){ return String(v ?? \"\").trim(); }\n\nconst ctx = $json.work_order_context;\nconst brief = $json.job_brief_pack;\nconst nba = $json.next_best_action_pack;\nconst carry = $json.carry_list_pack;\n\nif (!ctx?.work_order_ref) throw new Error(\"SOV Assembler: missing work_order_context/work_order_ref\");\nif (!brief?.work_order_ref) throw new Error(\"SOV Assembler: missing job_brief_pack/work_order_ref\");\nif (!nba?.work_order_ref) throw new Error(\"SOV Assembler: missing next_best_action_pack/work_order_ref\");\nif (!carry?.work_order_ref) throw new Error(\"SOV Assembler: missing carry_list_pack/work_order_ref\");\n\nconst ref = s(ctx.work_order_ref);\n\nif (s(brief.work_order_ref) !== ref) throw new Error(\"SOV Assembler: job_brief_pack work_order_ref mismatch\");\nif (s(nba.work_order_ref) !== ref) throw new Error(\"SOV Assembler: next_best_action_pack work_order_ref mismatch\");\nif (s(carry.work_order_ref) !== ref) throw new Error(\"SOV Assembler: carry_list_pack work_order_ref mismatch\");\n\n// Normalize “generated_at” at assembler level (auditable)\nconst start_of_visit_pack = {\n  work_order_ref: ref,\n  generated_at: new Date().toISOString(),\n\n  work_order_context: ctx,\n  job_brief_pack: brief,\n  next_best_action_pack: nba,\n  carry_list_pack: carry,\n\n  audit: {\n    assembled_at: new Date().toISOString(),\n    assembled_by: \"Field Ops Lead – Start-of-Visit Pack Assembler\"\n  }\n};\n\n// Keep original fields too, plus the assembled pack (handy for UI)\nreturn [{\n  json: {\n    ...$json,\n    start_of_visit_pack\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ],
+      "id": "76f9e572-f78b-469c-9bb8-934a13d22c20",
+      "name": "Pin context"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "86bd7dfe-8116-4e3f-9cf6-3cb6cc9aeb3a",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "GlzWVGsLZ7UfjVfh",
+  "tags": []
+}

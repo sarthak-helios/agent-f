@@ -1,0 +1,170 @@
+{
+  "name": "FSM – MicroAgent 09 – Repeat Visit Pack Builder",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "04af6949-3a71-4ffa-97aa-e5deca739d53",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Pin Context — Repeat Visit Pack Builder\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nconst ce = $json.closure_extraction;\nconst bo = $json.back_office_summary_pack;\nconst tech_closure_note = ($json.tech_closure_note || \"\").trim();\n\n// Defensive parse — nba_checklist may arrive stringified\nlet nba_checklist = $json.nba_checklist || [];\nif (typeof nba_checklist === \"string\") {\n  try { nba_checklist = JSON.parse(nba_checklist); } catch(e) { nba_checklist = []; }\n}\nif (!Array.isArray(nba_checklist)) nba_checklist = [];\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"MicroAgent 09: missing work_order_context/work_order_ref.\");\nif (!ce || !ce.work_order_ref) throw new Error(\"MicroAgent 09: missing closure_extraction/work_order_ref.\");\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: ce,\n    back_office_summary_pack: bo\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "26ea6457-2de4-43a4-a7da-5f144c5988e9",
+      "name": "Pin Context"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.geminiBody}}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "44db5940-ca6b-4419-882e-6deec5f7e05d",
+      "name": "LLM API Call",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "82sGAcgK9yOfcgwk",
+          "name": "Gemini - Shared Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Parse — Repeat Visit Pack Builder\n// ═══════════════════════════════════════════════════════════════\n\n// LLM API Call discards upstream fields — read them from the prompt node\nconst upstream = $node[\"LLM Prompt - RVB\"].json;\n\nconst ctx = upstream.work_order_context;\nconst ce = upstream.closure_extraction;\nconst bo = upstream.back_office_summary_pack || {};\nconst tech_closure_note = (upstream.tech_closure_note || \"\").trim();\nlet nba_checklist = upstream.nba_checklist || [];\nif (typeof nba_checklist === \"string\") {\n  try { nba_checklist = JSON.parse(nba_checklist); } catch(e) { nba_checklist = []; }\n}\nif (!Array.isArray(nba_checklist)) nba_checklist = [];\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Parse MicroAgent 09: missing work_order_context.\");\nif (!ce || !ce.work_order_ref) throw new Error(\"Parse MicroAgent 09: missing closure_extraction.\");\n\n// Early-exit path — repeat_visit_pack already set by prompt node, no Gemini response to parse\nif (upstream.repeat_visit_pack?.not_applicable === true) {\n  return [{\n    json: {\n      work_order_context: ctx,\n      tech_closure_note,\n      nba_checklist,\n      closure_extraction: ce,\n      back_office_summary_pack: bo,\n      repeat_visit_pack: upstream.repeat_visit_pack\n    }\n  }];\n}\n\n// Extract and clean Gemini response text\nlet text = $json?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error(\"Parse MicroAgent 09: missing candidates[0].content.parts[0].text\");\ntext = text.trim();\n\nif (text.startsWith(\"```\")) {\n  text = text.replace(/^```[a-zA-Z]*\\n?/, \"\").replace(/```$/, \"\").trim();\n}\n\nlet obj;\ntry {\n  obj = JSON.parse(text);\n} catch(e) {\n  throw new Error(\"Parse MicroAgent 09: non-JSON after stripping fences. First 300 chars: \" + text.slice(0, 300));\n}\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: ce,\n    back_office_summary_pack: bo,\n    repeat_visit_pack: obj\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "83a8193a-b7aa-457a-b926-9a7392d93e39",
+      "name": "Parse - LLM Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Validator — Repeat Visit Pack Builder\n// ═══════════════════════════════════════════════════════════════\nfunction s(v) { return String(v ?? \"\").trim(); }\n\nconst ctx = $json.work_order_context;\nconst ce = $json.closure_extraction;\nconst bo = $json.back_office_summary_pack || {};\nconst out = $json.repeat_visit_pack;\nconst tech_closure_note = ($json.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\n\nif (!ctx?.work_order_ref) throw new Error(\"Validator MicroAgent 09: missing work_order_context.work_order_ref\");\nif (!ce?.work_order_ref) throw new Error(\"Validator MicroAgent 09: missing closure_extraction.work_order_ref\");\nif (!out?.work_order_ref) throw new Error(\"Validator MicroAgent 09: missing repeat_visit_pack.work_order_ref\");\n\n// Early-exit path — not_applicable, nothing to validate\nif (out.not_applicable === true) {\n  return [{\n    json: {\n      work_order_context: ctx,\n      tech_closure_note,\n      nba_checklist,\n      closure_extraction: ce,\n      back_office_summary_pack: bo,\n      repeat_visit_pack: out,\n      validation: { errors: [], warnings: [] }\n    }\n  }];\n}\n\nconst errors = [];\nconst warnings = [];\n\nif (s(out.work_order_ref) !== s(ctx.work_order_ref)) {\n  errors.push(`repeat_visit_pack ref mismatch. input=${ctx.work_order_ref} output=${out.work_order_ref}`);\n}\nif (s(ce.work_order_ref) !== s(ctx.work_order_ref)) {\n  errors.push(`closure_extraction ref mismatch. input=${ctx.work_order_ref} closure=${ce.work_order_ref}`);\n}\nif (bo?.work_order_ref && s(bo.work_order_ref) !== s(ctx.work_order_ref)) {\n  errors.push(`back_office_summary_pack ref mismatch. input=${ctx.work_order_ref} bo=${bo.work_order_ref}`);\n}\n\nif (!s(out.reason)) warnings.push(\"reason is empty — why is a repeat visit needed?\");\nif (!Array.isArray(out.what_to_do_next_time) || out.what_to_do_next_time.length === 0) {\n  warnings.push(\"what_to_do_next_time is empty — next technician has no guidance.\");\n}\nif (!out.carry_list_next_visit) {\n  warnings.push(\"carry_list_next_visit is missing.\");\n}\n\n// Cross-check: skipped actions should appear in what_to_do_next_time\nconst skippedCount = nba_checklist.filter(x => !x.completed).length;\nif (skippedCount > 0 && Array.isArray(out.what_to_do_next_time) && out.what_to_do_next_time.length === 0) {\n  warnings.push(`${skippedCount} NBA actions were skipped but what_to_do_next_time is empty — verify if follow-up needed.`);\n}\n\n// Stamp audit timestamp\nout.audit = out.audit || {};\nout.audit.generated_at = new Date().toISOString();\n\nif (errors.length) throw new Error(\"Repeat Visit Pack validation failed: \" + errors.join(\" | \"));\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: ce,\n    back_office_summary_pack: bo,\n    repeat_visit_pack: out,\n    validation: { errors: [], warnings }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "135a578e-682d-425f-b7d9-28fb13bae051",
+      "name": "Validator - LLM Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 09 — Repeat Visit Pack Builder (HARDENED v2)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nconst ce = $json.closure_extraction;\nconst bo = $json.back_office_summary_pack || {};\nconst tech_closure_note = ($json.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"MicroAgent 09: missing work_order_context.\");\nif (!ce || !ce.work_order_ref) throw new Error(\"MicroAgent 09: missing closure_extraction.\");\n\nconst repeat = ce?.closure_fields?.repeat_visit_required;\n\n// Early exit — no repeat visit needed\nif (repeat !== \"yes\" && repeat !== \"unknown\") {\n  return [{\n    json: {\n      work_order_context: ctx,\n      tech_closure_note,\n      nba_checklist,\n      closure_extraction: ce,\n      back_office_summary_pack: bo,\n      repeat_visit_pack: {\n        work_order_ref: ctx.work_order_ref,\n        not_applicable: true,\n        reason: \"repeat_visit_required is not yes/unknown — no repeat visit pack needed\"\n      }\n    }\n  }];\n}\n\n// Strip PII — repeat visit pack doesn't need customer contact details\nconst ctxLean = {\n  work_order_ref: ctx.work_order_ref,\n  job: ctx.job,\n  asset: ctx.asset,\n  issue: {\n    issue_reported: ctx.issue?.issue_reported,\n    history_notes: ctx.issue?.history_notes\n  }\n};\n\n// Build skipped actions block\nlet skippedBlock = \"\";\nconst skipped = nba_checklist.filter(x => !x.completed);\nif (skipped.length > 0) {\n  skippedBlock = \"\\n\\nskipped_nba_actions (recommended but NOT completed this visit — evaluate each for next visit):\";\n  skipped.forEach(x => {\n    const reason = x.note ? ` | Tech reason: ${x.note}` : \" | No reason given\";\n    skippedBlock += `\\n  - Step ${x.step}: ${x.action}${reason}`;\n  });\n}\n\nconst done = nba_checklist.filter(x => x.completed).length;\nconst total = nba_checklist.length;\nconst completionLine = total > 0\n  ? `\\n\\nnba_completion: ${done}/${total} recommended actions completed this visit.`\n  : \"\";\n\nconst prompt =\n`You are the Repeat Visit Pack Builder for telecom field service back office.\n\nTASK: Build a practical repeat visit pack so the next technician arrives fully prepared.\n\nHARD RULES:\n1. Use ONLY work_order_context, closure_extraction, and skipped_nba_actions. Do not invent parts, readings, or actions.\n2. reason = why the repeat visit is needed, based on closure_extraction only. 1-2 sentences.\n3. what_to_do_next_time = ordered list of actions for next technician. Start from where this visit left off — do not repeat steps already completed and resolved this visit.\n4. skipped_nba_actions: evaluate each one — include in what_to_do_next_time only if still relevant. If skipped because it became irrelevant, omit it.\n5. carry_list_next_visit: suggest only items directly relevant to what_to_do_next_time. Keep confirmed list short — only high-confidence items.\n6. suggested_assignee_profile: based on what needs to be done next visit. If specialist skills are needed, note that. If same tech is preferred, note that.\n7. dispatcher_checks_before_assigning: practical pre-assignment checks only. Max 4 items.\n8. No automatic scheduling or purchasing. Recommendations only.\n9. No definitive diagnosis claims. Use \"likely\", \"possible\", \"recommend checking\".\n10. No markdown. No code fences. Output JSON only.\n\nEXAMPLE:\n{\n  \"work_order_ref\": \"WO-EXAMPLE-001\",\n  \"repeat_visit_needed\": \"yes\",\n  \"reason\": \"Packet loss persisted after patch cable replacement — on-site checks were clean, suggesting fault lies upstream of demarcation point and requires carrier investigation.\",\n  \"what_to_do_next_time\": [\n    \"Confirm carrier has completed line quality investigation before dispatching\",\n    \"Re-run continuous ping test on arrival — verify if carrier fix resolved loss\",\n    \"If loss persists after carrier fix, check SFP module on WAN interface\",\n    \"If SFP swap does not resolve, escalate to NOC/L2 with full test history\"\n  ],\n  \"carry_list_next_visit\": {\n    \"tools\": {\n      \"confirmed\": [\"Test laptop with ping and traceroute tools\", \"Console cable for Cisco ISR 4331\"],\n      \"optional\": [\"Loopback plug for port isolation\"]\n    },\n    \"parts\": {\n      \"confirmed\": [],\n      \"optional\": [\"Spare SFP module (matching WAN interface spec)\"]\n    },\n    \"consumables\": {\n      \"confirmed\": [],\n      \"optional\": [\"Cable labels\"]\n    }\n  },\n  \"tests_to_run_next_time\": [\n    \"Continuous ping test (10 min) — confirm packet loss resolved after carrier fix\",\n    \"Interface error counter check — verify WAN port clean after any SFP swap\"\n  ],\n  \"suggested_assignee_profile\": {\n    \"skills\": [\"Enterprise router diagnostics\", \"Leased line fault isolation\"],\n    \"certifications_optional\": [\"CCNA or equivalent\"],\n    \"notes\": [\"Same technician preferred — familiar with site layout and fault history\"]\n  },\n  \"dispatcher_checks_before_assigning\": [\n    \"Confirm carrier has closed their line investigation ticket before dispatching\",\n    \"Check spare SFP module is available in van or depot stock\"\n  ],\n  \"questions_for_technician\": [],\n  \"audit\": { \"generated_at\": \"\" }\n}\n\nSCHEMA:\n{\n  \"work_order_ref\": \"string\",\n  \"repeat_visit_needed\": \"yes|unknown\",\n  \"reason\": \"string\",\n  \"what_to_do_next_time\": [\"string\"],\n  \"carry_list_next_visit\": {\n    \"tools\": {\"confirmed\": [\"string\"], \"optional\": [\"string\"]},\n    \"parts\": {\"confirmed\": [\"string\"], \"optional\": [\"string\"]},\n    \"consumables\": {\"confirmed\": [\"string\"], \"optional\": [\"string\"]}\n  },\n  \"tests_to_run_next_time\": [\"string\"],\n  \"suggested_assignee_profile\": {\n    \"skills\": [\"string\"],\n    \"certifications_optional\": [\"string\"],\n    \"notes\": [\"string\"]\n  },\n  \"dispatcher_checks_before_assigning\": [\"string\"],\n  \"questions_for_technician\": [\"string\"],\n  \"audit\": { \"generated_at\": \"\" }\n}\n\nwork_order_context:\n${JSON.stringify(ctxLean)}\n\nclosure_extraction:\n${JSON.stringify(ce)}${completionLine}${skippedBlock}\n\nOUTPUT (JSON only, nothing else):`;\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: ce,\n    back_office_summary_pack: bo,\n    geminiBody: {\n      contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.2, topP: 0.9, maxOutputTokens: 4000 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "4e6f4078-e4ef-4f4e-9424-116b21e3b931",
+      "name": "LLM Prompt - RVB"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pin Context": {
+      "main": [
+        [
+          {
+            "node": "LLM Prompt - RVB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM API Call": {
+      "main": [
+        [
+          {
+            "node": "Parse - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse - LLM Output": {
+      "main": [
+        [
+          {
+            "node": "Validator - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Prompt - RVB": {
+      "main": [
+        [
+          {
+            "node": "LLM API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "cc701604-5e3b-48a6-b98d-87a6a017616f",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "dnSQAQDuGLiTTHon",
+  "tags": []
+}

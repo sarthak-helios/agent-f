@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/webhook/:path*",
+      "destination": "https://solbi-flow.heliosdemo.com/webhook/:path*"
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+{
+  "name": "FSM – MicroAgent 02 – Brief Writer",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.geminiBody}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "4a193660-98a4-4ff0-b62c-51d4a3aff39a",
+      "name": "LLM API Call",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "82sGAcgK9yOfcgwk",
+          "name": "Gemini - Shared Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "3e015543-589c-47e9-ad08-60976cda32be",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $json.work_order_context;\n\nreturn [{\n  json: {\n    received_keys: Object.keys($json),\n    received_work_order_ref: ctx?.work_order_ref || null,\n    received_work_order_context_present: !!ctx,\n    work_order_context: ctx // <-- pass-through so next nodes can use it\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "9304bd88-5e02-416d-90c5-b9d4d6ddfd75",
+      "name": "Validating work_order_context"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 02 — Brief Writer (HARDENED + OPTIMIZED v3)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nif (!ctx) throw new Error(\"Missing work_order_context.\");\n\n// Strip fields Brief Writer doesn't need\nconst ctxLean = JSON.parse(JSON.stringify(ctx));\nif (ctxLean.customer) {\n  delete ctxLean.customer.contact_email;\n  delete ctxLean.customer.monthly_value;\n  delete ctxLean.customer.contract_end_date;\n  delete ctxLean.customer.tenure_since;\n}\nif (ctxLean.audit) delete ctxLean.audit;\n\nconst prompt =\n`ROLE: Brief Writer for telecom field service.\nTASK: Produce a short analytical job brief for a technician driving to site. Your job is to help the technician understand the problem — not to repeat information they can already see on screen.\n\nRULES:\n1. Use ONLY facts in work_order_context. Never invent facts.\n2. Never definitive diagnosis. Use: \"likely\", \"possible\", \"suggests\", \"recommend checking\".\n3. Technician is final authority. Missing details → questions_for_technician.\n4. Copy work_order_ref exactly from input.\n5. NEVER restate issue_reported, customer_notes, or access_notes in summary or bullets — these are already displayed to the technician above the brief.\n6. NEVER include appointment_window, priority, or access instructions in bullets — already displayed in the Job Details card.\n7. Summary must INTERPRET the symptom technically, not quote or paraphrase the customer report. Ask: what does this symptom pattern actually mean?\n8. History bullets must state WHAT WAS LEARNED, not what happened. Write \"Port reset gave only 2 days of relief — ruling out a simple congestion spike as the cause\" NOT \"NOC reset port in January\".\n9. Every bullet must add something the raw work order fields do not already say. If a bullet could have been written by just reading issue_reported or access_notes without thinking — it is forbidden.\n\nSCHEMA (return this exact structure):\n{\n  \"work_order_ref\": \"string\",\n  \"summary\": \"1-2 sentences: technical interpretation of the symptom pattern, not a restatement of the complaint\",\n  \"bullets\": [\"5-6 strings ordered: Interpretation → What_history_ruled_out → What_history_suggests → Asset_quirks → First_checks → Escalation_trigger\"],\n  \"facts_used\": {\n    \"job_type\": \"\",\n    \"priority\": \"\",\n    \"location\": \"\",\n    \"appointment_window\": \"\",\n    \"asset_type\": \"\",\n    \"asset_model\": \"\",\n    \"serial_number\": \"\",\n    \"issue_reported\": \"\"\n  },\n  \"assumptions\": [\"string\"],\n  \"questions_for_technician\": [\"string\"],\n  \"audit\": { \"generated_at\": \"\" }\n}\n\nEXAMPLE:\n{\n  \"work_order_ref\": \"WO-EXAMPLE-001\",\n  \"summary\": \"Intermittent packet loss on an enterprise leased line that has resisted two separate interventions — likely a physical layer or marginal line quality issue rather than a configuration fault.\",\n  \"bullets\": [\n    \"NOC port reset gave only 2 days of relief — transient fix pointing away from a software or configuration root cause.\",\n    \"QoS policy reapplication had no effect — traffic prioritisation is not the issue; fault likely lies at the physical or line layer.\",\n    \"Line test showed marginal SNR — this is the strongest signal yet of a physical layer fault; check demarcation and patch cable quality on arrival.\",\n    \"Cisco ISR 4331 interface error counters will show whether packet loss is occurring at the router port or upstream — check before any other steps.\",\n    \"Two failed interventions without a durable fix suggests the fault may be at or beyond the demarcation point — coordinate with carrier if on-site checks are clean.\",\n    \"If interface counters are clean and patch cable checks out, escalate to carrier for line quality investigation.\"\n  ],\n  \"facts_used\": {\n    \"job_type\": \"Enterprise Leased Line Fault\",\n    \"priority\": \"P1\",\n    \"location\": \"Corporate Office, Mumbai\",\n    \"appointment_window\": \"2026-03-10 09:00-11:00\",\n    \"asset_type\": \"Router\",\n    \"asset_model\": \"Cisco ISR 4331\",\n    \"serial_number\": \"RTR-EX-000001\",\n    \"issue_reported\": \"Intermittent packet loss on leased line; affecting VoIP calls.\"\n  },\n  \"assumptions\": [\n    \"Marginal SNR on line test taken as indicator of physical layer fault — verify on site.\"\n  ],\n  \"questions_for_technician\": [\n    \"Are packet loss events occurring at specific times of day or continuously?\",\n    \"Has any physical work been done near the demarcation point recently?\"\n  ],\n  \"audit\": { \"generated_at\": \"\" }\n}\n\nFORBIDDEN: restating issue_reported verbatim, access or scheduling details in bullets, definitive fault claims like \"line is faulty\", invented readings, markdown, backticks, any text outside the JSON.\n\nFINAL CHECK before outputting: Read each bullet. If it could have been written by simply reading issue_reported or access_notes without analysis — rewrite it. Every bullet must add something the raw fields do not already say.\n\nINPUT:\n${JSON.stringify(ctxLean)}\n\nOUTPUT (JSON only, nothing else):`;\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    geminiBody: {\n      contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.25, topP: 0.9, maxOutputTokens: 3500 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "bbc44690-2d88-477a-963f-3f5142edccf9",
+      "name": "Prompt"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pull the original inputs from the trigger node because HTTP Request replaced $json\nconst trigger = $node[\"When Executed by Another Workflow\"].json;\nlet ctx = trigger.work_order_context;\n// ctx may be stringified\nif (typeof ctx === \"string\") {\n  try { ctx = JSON.parse(ctx); } catch { throw new Error(\"Parse: work_order_context is a string but not valid JSON.\"); }\n}\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Parse: Missing work_order_context/work_order_ref from trigger.\");\n}\n\n// ── Robust JSON extractor (handles fences, preamble, trailing text) ──\nfunction extractJSON(raw) {\n  if (!raw) throw new Error(\"Parse: empty Gemini response\");\n  let text = raw.trim();\n  // Strip markdown fences anywhere in text\n  const fenceMatch = text.match(/```(?:json)?\\s*\\n?([\\s\\S]*?)```/);\n  if (fenceMatch) text = fenceMatch[1].trim();\n  // Find first { or [\n  if (!text.startsWith(\"{\") && !text.startsWith(\"[\")) {\n    const braceIdx = text.indexOf(\"{\");\n    const bracketIdx = text.indexOf(\"[\");\n    let startIdx = -1;\n    if (braceIdx >= 0 && bracketIdx >= 0) startIdx = Math.min(braceIdx, bracketIdx);\n    else if (braceIdx >= 0) startIdx = braceIdx;\n    else if (bracketIdx >= 0) startIdx = bracketIdx;\n    if (startIdx >= 0) text = text.slice(startIdx);\n  }\n  // Find last } or ]\n  if (!text.endsWith(\"}\") && !text.endsWith(\"]\")) {\n    const endIdx = Math.max(text.lastIndexOf(\"}\"), text.lastIndexOf(\"]\"));\n    if (endIdx >= 0) text = text.slice(0, endIdx + 1);\n  }\n  try { return JSON.parse(text); }\n  catch (e) { throw new Error(\"Parse: non-JSON after cleanup. First 300 chars: \" + text.slice(0, 300)); }\n}\n\n// Extract Gemini text and parse\nlet text = $json?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error(\"Parse: missing candidates[0].content.parts[0].text\");\nconst obj = extractJSON(text);\n\n// Return EVERYTHING validator needs\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: obj\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "e4759c09-176b-49aa-90c4-0368f32531f9",
+      "name": "Parse - LLM Response"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v) { return String(v ?? \"\").trim(); }\n\nconst ctx = $json.work_order_context;\nconst out = $json.job_brief_pack;\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Validator: missing work_order_context/work_order_ref.\");\nif (!out || !out.work_order_ref) throw new Error(\"Validator: missing job_brief_pack/work_order_ref.\");\n\nconst errors = [];\nconst warnings = [];\n\nconst ref = s(ctx.work_order_ref);\nif (s(out.work_order_ref) !== ref) errors.push(`job_brief_pack.work_order_ref mismatch. expected=${ref} got=${out.work_order_ref}`);\n\nif (!s(out.summary)) errors.push(\"summary missing.\");\nif (!Array.isArray(out.bullets)) errors.push(\"bullets must be an array.\");\nif (Array.isArray(out.bullets)) {\n  const n = out.bullets.length;\n  if (n < 5 || n > 8) warnings.push(`bullets should be 5–8 items (got ${n}).`);\n}\n\nout.audit = out.audit || {};\nout.audit.generated_at = new Date().toISOString();\n\nif (errors.length) throw new Error(\"Brief Writer validation failed: \" + errors.join(\" | \"));\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    work_order_ref: ref,\n    job_brief_pack: out,\n    validation: { errors: [], warnings }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "f72f918e-a053-4d5d-9c97-5cd3e6002895",
+      "name": "Validator - LLM Response"
+    }
+  ],
+  "pinData": {
+    "When Executed by Another Workflow": [
+      {
+        "json": {
+          "work_order_context": "{\"work_order_ref\":\"WO-2026-TEL-0002\",\"job\":{\"job_type\":\"Customer Broadband Repair\",\"priority\":\"P2\",\"location\":\"Individual Home - HSR Layout, Bengaluru\",\"appointment_window\":\"2026-02-25 14:00-16:00\"},\"asset\":{\"type\":\"WiFi Router\",\"model\":\"TP-Link Archer AX23\",\"serial_number\":\"AX23-BLR-118204\"},\"issue\":{\"issue_reported\":\"Frequent WiFi disconnects; speed drops after 10 mins.\",\"customer_notes\":\"Works on LAN better than WiFi; 2 phones + 1 laptop.\",\"access_notes\":\"Call on arrival; router placed in living room.\",\"history_notes\":[\"2026-02-23 - Remote line test OK; advised reboot; issue returned.\",\"2026-01-11 - Changed WiFi channel; improved for a week.\",\"2025-11-28 - Router firmware updated; signal improved briefly.\"]},\"audit\":{\"generated_at\":\"2026-02-24T15:48:45.107Z\",\"source_label\":\"csv_upload\",\"workflow\":\"FWOS – MicroAgent 01 – Context Collector\",\"warnings\":[]}}"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validating work_order_context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validating work_order_context": {
+      "main": [
+        [
+          {
+            "node": "Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt": {
+      "main": [
+        [
+          {
+            "node": "LLM API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM API Call": {
+      "main": [
+        [
+          {
+            "node": "Parse - LLM Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse - LLM Response": {
+      "main": [
+        [
+          {
+            "node": "Validator - LLM Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "42205a7d-b5a0-48f1-9d75-24bb9bfe69db",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "fRFH4gs9qbosaZwh",
+  "tags": []
+}

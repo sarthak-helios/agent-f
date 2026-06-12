@@ -1,0 +1,513 @@
+{
+  "name": "API - End Pack",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fieldops/end-pack",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -448,
+        96
+      ],
+      "id": "c15051d6-740d-4f10-b3b4-dc17814782f3",
+      "name": "Webhook",
+      "webhookId": "999cb2a8-9663-42bf-acc6-fd8993bcea02"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "http://localhost:3080"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "GET, POST, OPTIONS"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        96
+      ],
+      "id": "ddab6664-786e-414f-a11b-cab982fea571",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e7a395dd-4233-4e52-97fa-fc80319c8a58",
+              "leftValue": "={{ $json.closure_extraction.closure_fields.repeat_visit_required }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "9142ab98-9f08-40bc-b978-fbee17eedd22",
+              "leftValue": "={{ $json.closure_extraction.closure_fields.repeat_visit_required }}",
+              "rightValue": "unknown",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "a6a35f76-664c-4688-bc4d-d84906d41050",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "EHeITwCCCnisgaZW",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/EHeITwCCCnisgaZW",
+          "cachedResultName": "FSM – MicroAgent 06 – Technical Closure Notes"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        96
+      ],
+      "id": "89d9ae99-a0be-411d-abe0-66fa24bc1a9c",
+      "name": "Call 'FSM – MicroAgent 06 – Technical Closure Notes'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "tIqZQDeJORF8Cmsr",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/tIqZQDeJORF8Cmsr",
+          "cachedResultName": "FSM – MicroAgent 07 – Closure Interviewer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        96
+      ],
+      "id": "90de17ef-fe4f-4683-bda0-81b03500f364",
+      "name": "Call 'FSM – MicroAgent 07 – Closure Interviewer"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "kjrJWZGV9FDpsTYX",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/kjrJWZGV9FDpsTYX",
+          "cachedResultName": "FSM – MicroAgent 08 – Back Office Summary Writer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        96
+      ],
+      "id": "519534bb-e9fa-496f-a18d-2b369932f73a",
+      "name": "Call 'FSM – MicroAgent 08 – Back Office Summary Writer'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "dnSQAQDuGLiTTHon",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/dnSQAQDuGLiTTHon",
+          "cachedResultName": "FSM – MicroAgent 09 – Repeat Visit Pack Builder"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        16
+      ],
+      "id": "792aeb2d-1491-4337-b3ca-4c69c7423d40",
+      "name": "Call 'FSM – MicroAgent 09 – Repeat Visit Pack Builder'"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "o05apcJS1goOVnRB",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/o05apcJS1goOVnRB",
+          "cachedResultName": "FSM – MicroAgent 10 – End-of-Visit Orchestrator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1568,
+        96
+      ],
+      "id": "72f6222e-9e84-498e-bfc1-c741b677a5d5",
+      "name": "Call 'FSM – MicroAgent 10 – End-of-Visit Orchestrator"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "B0SuTpdUGNn0ajzB",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/B0SuTpdUGNn0ajzB",
+          "cachedResultName": "FSM – MicroAgent 01 – Context Collector"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "59f9dcc5-dd38-4a0b-9b5f-fe2042aea4ab",
+      "name": "Call 'FSM – MicroAgent 01 – Context Collector'"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        224,
+        96
+      ],
+      "id": "d9369cba-357b-4df4-9e93-8877f31bf846",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst workorderid = String(body.workorderid || \"\").trim();\nconst tech_closure_note = String(body.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray(body.nba_checklist) ? body.nba_checklist : [];\nif (!workorderid) throw new Error(\"Missing workorderid\");\nif (!tech_closure_note) throw new Error(\"Missing tech_closure_note\");\nreturn [{ json: { workorderid, tech_closure_note, nba_checklist } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        96
+      ],
+      "id": "342ab6b0-c472-43bb-bbc6-44c735b5dc84",
+      "name": "Set - workorderid | technicalclosurenote"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d5174619-f9b0-42bf-9382-a7cd598a14e6",
+              "name": "tech_closure_note",
+              "value": "={{ $json.tech_closure_note }}",
+              "type": "string"
+            },
+            {
+              "id": "0ef4be10-b028-48c7-9957-dadc3d8b92e8",
+              "name": "nba_checklist",
+              "value": "={{ $json.nba_checklist }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        0,
+        192
+      ],
+      "id": "e1a9d972-db28-449c-98fb-27fbad3ba16c",
+      "name": "Validate - technicalclosurenote"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = $input.first()?.json || {};\nconst pack = out.end_of_visit_pack || out;\nreturn [{ json: pack }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        96
+      ],
+      "id": "3394e067-54ec-4488-886b-3dfb2c334ad4",
+      "name": "Validator"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set - workorderid | technicalclosurenote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 09 – Repeat Visit Pack Builder'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 10 – End-of-Visit Orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 06 – Technical Closure Notes'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 07 – Closure Interviewer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 07 – Closure Interviewer": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 08 – Back Office Summary Writer'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 08 – Back Office Summary Writer'": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 09 – Repeat Visit Pack Builder'": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 10 – End-of-Visit Orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 10 – End-of-Visit Orchestrator": {
+      "main": [
+        [
+          {
+            "node": "Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'FSM – MicroAgent 01 – Context Collector'": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 06 – Technical Closure Notes'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - workorderid | technicalclosurenote": {
+      "main": [
+        [
+          {
+            "node": "Call 'FSM – MicroAgent 01 – Context Collector'",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validate - technicalclosurenote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate - technicalclosurenote": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Validator": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "1b50e39e-9786-4dde-8070-882210904f8a",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "CAGuXP9IaQyEFMyn",
+  "tags": []
+}

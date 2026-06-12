@@ -1,0 +1,170 @@
+{
+  "name": "FSM – MicroAgent 04 – Carry List Builder",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d6bb6ae1-41cb-4c35-9728-047c65dbc5fe",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $json.work_order_context;\nconst brief = $json.job_brief_pack;\nconst nba = $json.next_best_action_pack;\n\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Missing work_order_context/work_order_ref.\");\n}\nif (!brief || !brief.work_order_ref) {\n  throw new Error(\"Missing job_brief_pack/work_order_ref. Pass Brief Writer output into Carry List Builder.\");\n}\nif (!nba || !nba.work_order_ref) {\n  throw new Error(\"Missing next_best_action_pack/work_order_ref. Pass NBA output into Carry List Builder.\");\n}\n\nif (brief.work_order_ref !== ctx.work_order_ref) {\n  throw new Error(`work_order_ref mismatch: ctx=${ctx.work_order_ref} brief=${brief.work_order_ref}`);\n}\nif (nba.work_order_ref !== ctx.work_order_ref) {\n  throw new Error(`work_order_ref mismatch: ctx=${ctx.work_order_ref} nba=${nba.work_order_ref}`);\n}\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: brief,\n    next_best_action_pack: nba\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b247b34e-6c8a-4adc-994d-7b641f0bde7f",
+      "name": "Pin Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 04 — Carry List Builder (HARDENED + OPTIMIZED v2)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nif (!ctx) throw new Error(\"Missing work_order_context.\");\n\n// Strip fields Carry List doesn't need\nconst ctxLean = JSON.parse(JSON.stringify(ctx));\nif (ctxLean.customer) {\n  delete ctxLean.customer.contact_person;\n  delete ctxLean.customer.contact_email;\n  delete ctxLean.customer.contact_phone;\n  delete ctxLean.customer.monthly_value;\n  delete ctxLean.customer.contract_end_date;\n  delete ctxLean.customer.tenure_since;\n}\nif (ctxLean.audit) delete ctxLean.audit;\n\nconst prompt =\n`ROLE: Carry List Builder for telecom field technician.\nTASK: Produce practical \"what to bring\" list based on job details.\nRULES:\n1. Use ONLY facts in work_order_context. Never invent parts.\n2. \"confirmed\" = data strongly implies needed. \"optional\" = might be useful.\n3. No purchasing actions. Advisory only. Technician decides.\n4. Copy work_order_ref exactly.\nCATEGORIES (3-6 items each max):\n- tools: diagnostic/hand tools (test laptop, OTDR, multimeter, WiFi analyzer, etc.)\n- parts: replacement components (cables, routers, ONTs, adapters)\n- consumables: single-use (cable ties, wipes, connectors, labels)\nJOB TYPE HINTS:\n- Broadband/WiFi → test laptop, ethernet cable, WiFi analyzer, spare router (opt)\n- Fiber → OTDR, splice kit, fiber cleaner, spare fiber, safety vest\n- GPON/ONT → power meter, spare ONT, patch cables\n- POP/infra → console cable, laptop, SFP modules, loopback plugs\n- New install → ONT/router, mounting hardware, drop cable, ties\n- Voice/SIP → test handset, ethernet cable, SIP client laptop\n- Leased line/Enterprise → console cable, test laptop, patch cables, loopback plug, SFP module (opt)\nSCHEMA:\n{\"work_order_ref\":\"string\",\"carry_list\":{\"tools\":{\"confirmed\":[\"string\"],\"optional\":[\"string\"]},\"parts\":{\"confirmed\":[\"string\"],\"optional\":[\"string\"]},\"consumables\":{\"confirmed\":[\"string\"],\"optional\":[\"string\"]}},\"assumptions\":[\"string\"],\"questions_for_technician\":[\"string\"],\"audit\":{\"generated_at\":\"\"}}\nEXAMPLE:\n{\"work_order_ref\":\"WO-EXAMPLE-001\",\"carry_list\":{\"tools\":{\"confirmed\":[\"Test laptop with ping and traceroute tools\",\"Console cable for Cisco ISR 4331\",\"Ethernet cable (Cat6, 2m)\"],\"optional\":[\"Loopback plug for port isolation test\"]},\"parts\":{\"confirmed\":[\"Spare Cat6 patch cable (demarcation to router)\"],\"optional\":[\"Spare SFP module (if WAN interface suspected)\"]},\"consumables\":{\"confirmed\":[\"Cable labels\"],\"optional\":[\"Cable ties\",\"Cleaning wipes\"]}},\"assumptions\":[\"Patch cable included as confirmed given marginal SNR history — physical layer fault likely.\"],\"questions_for_technician\":[\"Console cable compatible with ISR 4331 available in van?\"],\"audit\":{\"generated_at\":\"\"}}\nFORBIDDEN: 20+ items, items unrelated to job type, purchasing actions, markdown, backticks, text outside JSON.\nINPUT:\n${JSON.stringify(ctxLean)}\nOUTPUT (JSON only, nothing else):`;\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    geminiBody: {\n      contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.15, topP: 0.85, maxOutputTokens: 3500 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "081a0b2b-1e40-4ed9-9699-45259e3d4030",
+      "name": "LLM Prompt - CLB"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.geminiBody}}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "466be97d-fc60-44a6-bc18-7337d93b2c37",
+      "name": "LLM API Call",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "82sGAcgK9yOfcgwk",
+          "name": "Gemini - Shared Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $node[\"When Executed by Another Workflow\"].json;\nlet ctx = trigger.work_order_context;\nif (typeof ctx === \"string\") {\n  try { ctx = JSON.parse(ctx); } catch { throw new Error(\"Parse: work_order_context is a string but not valid JSON.\"); }\n}\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Parse: Missing work_order_context/work_order_ref from trigger.\");\n}\n\nfunction extractJSON(raw) {\n  if (!raw) throw new Error(\"Parse: empty Gemini response\");\n  let text = raw.trim();\n  const fenceMatch = text.match(/```(?:json)?\\s*\\n?([\\s\\S]*?)```/);\n  if (fenceMatch) text = fenceMatch[1].trim();\n  if (!text.startsWith(\"{\") && !text.startsWith(\"[\")) {\n    const braceIdx = text.indexOf(\"{\");\n    const bracketIdx = text.indexOf(\"[\");\n    let startIdx = -1;\n    if (braceIdx >= 0 && bracketIdx >= 0) startIdx = Math.min(braceIdx, bracketIdx);\n    else if (braceIdx >= 0) startIdx = braceIdx;\n    else if (bracketIdx >= 0) startIdx = bracketIdx;\n    if (startIdx >= 0) text = text.slice(startIdx);\n  }\n  if (!text.endsWith(\"}\") && !text.endsWith(\"]\")) {\n    const endIdx = Math.max(text.lastIndexOf(\"}\"), text.lastIndexOf(\"]\"));\n    if (endIdx >= 0) text = text.slice(0, endIdx + 1);\n  }\n  try { return JSON.parse(text); }\n  catch (e) { throw new Error(\"Parse: non-JSON after cleanup. First 300 chars: \" + text.slice(0, 300)); }\n}\n\nlet text = $json?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error(\"Parse: missing candidates[0].content.parts[0].text\");\nconst obj = extractJSON(text);\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: trigger.job_brief_pack,\n    next_best_action_pack: trigger.next_best_action_pack,\n    carry_list_pack: obj\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "04b68df4-7265-40d4-9aef-e36d32db5a0e",
+      "name": "Parse - LLM Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v){ return String(v ?? \"\").trim(); }\n\nlet ctx = $json.work_order_context;\nlet brief = $json.job_brief_pack;\nlet nba = $json.next_best_action_pack;\nconst out = $json.carry_list_pack;\n\nif (typeof ctx === \"string\") ctx = JSON.parse(ctx);\nif (typeof brief === \"string\") brief = JSON.parse(brief);\nif (typeof nba === \"string\") nba = JSON.parse(nba);\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Validator: missing work_order_context/work_order_ref.\");\nif (!brief || !brief.work_order_ref) throw new Error(\"Validator: missing job_brief_pack/work_order_ref.\");\nif (!nba || !nba.work_order_ref) throw new Error(\"Validator: missing next_best_action_pack/work_order_ref.\");\nif (!out) throw new Error(\"Validator: missing carry_list_pack.\");\n\nconst errors = [];\nconst warnings = [];\n\nconst ref = s(ctx.work_order_ref);\n\nif (s(brief.work_order_ref) !== ref) errors.push(\"job_brief_pack.work_order_ref mismatch\");\nif (s(nba.work_order_ref) !== ref) errors.push(\"next_best_action_pack.work_order_ref mismatch\");\n\nconst outRef = s(out.work_order_ref);\nif (!outRef) errors.push(\"Output missing work_order_ref.\");\nif (outRef && outRef !== ref) errors.push(`carry_list_pack.work_order_ref mismatch. input=${ref} output=${outRef}`);\n\n// carry_list structure\nconst cl = out.carry_list;\nif (!cl) errors.push(\"Missing carry_list.\");\n\nfunction validateBucket(bucket, name) {\n  if (!bucket) { warnings.push(`Missing carry_list.${name}`); return; }\n  if (!Array.isArray(bucket.confirmed)) warnings.push(`carry_list.${name}.confirmed must be an array`);\n  if (!Array.isArray(bucket.optional)) warnings.push(`carry_list.${name}.optional must be an array`);\n  const c = Array.isArray(bucket.confirmed) ? bucket.confirmed.length : 0;\n  const o = Array.isArray(bucket.optional) ? bucket.optional.length : 0;\n  if (c + o === 0) warnings.push(`carry_list.${name} is empty`);\n}\n\nif (cl) {\n  validateBucket(cl.tools, \"tools\");\n  validateBucket(cl.parts, \"parts\");\n  validateBucket(cl.consumables, \"consumables\");\n}\n\n// no purchase/scheduling language\nconst flat = JSON.stringify(out).toLowerCase();\nconst banned = [\n  \"purchase\", \"buy\", \"order immediately\", \"auto-order\", \"place an order\",\n  \"schedule a visit\", \"book a visit\", \"dispatch\", \"create a purchase\"\n];\nif (banned.some(w => flat.includes(w))) warnings.push(\"Contains purchasing/scheduling language. Remove or rephrase.\");\n\n// tone check (soft)\nconst tooCertain = [\"definitely\", \"confirmed\", \"root cause\", \"guaranteed\", \"must be\"];\nif (tooCertain.some(w => flat.includes(w))) warnings.push(\"Tone may be too certain. Review wording.\");\n\n// audit timestamp\nout.audit = out.audit || {};\nout.audit.generated_at = new Date().toISOString();\n\nif (errors.length) throw new Error(\"Carry List validation failed: \" + errors.join(\" | \"));\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: brief,\n    next_best_action_pack: nba,\n    work_order_ref: ref,\n    carry_list_pack: out,\n    validation: { errors: [], warnings }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "7465da81-6a84-4be9-bc62-d8e39007df50",
+      "name": "Validator - LLM Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pin Context": {
+      "main": [
+        [
+          {
+            "node": "LLM Prompt - CLB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Prompt - CLB": {
+      "main": [
+        [
+          {
+            "node": "LLM API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM API Call": {
+      "main": [
+        [
+          {
+            "node": "Parse - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse - LLM Output": {
+      "main": [
+        [
+          {
+            "node": "Validator - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "556a62ed-f55a-4ff6-99d3-44c3104025b9",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "TWQsj9z12Lwk0Dz1",
+  "tags": []
+}

@@ -1,0 +1,170 @@
+{
+  "name": "FMS – MicroAgent 03 – Next Best Action Planner",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "188e763d-7142-47e7-bbbd-8b92bdbad263",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $json.work_order_context;\nconst brief = $json.job_brief_pack;\n\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Missing work_order_context/work_order_ref. Next Best Action Planner will not run.\");\n}\n\nif (!brief || !brief.work_order_ref) {\n  throw new Error(\"Missing job_brief_pack/work_order_ref. Pass Brief Writer output into NBA.\");\n}\n\nif (brief.work_order_ref !== ctx.work_order_ref) {\n  throw new Error(`work_order_ref mismatch between context and job_brief_pack. ctx=${ctx.work_order_ref} brief=${brief.work_order_ref}`);\n}\n\n// Explicitly pass only what NBA needs + what you want preserved\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: brief\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "f8430084-7bda-41f4-934d-5e80aa4e9c30",
+      "name": "Pin Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 03 — NBA Planner (HARDENED + OPTIMIZED v3)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nif (!ctx) throw new Error(\"Missing work_order_context.\");\n\n// Read brief from confirmed structure\nconst brief = $json.job_brief_pack || {};\nconst briefSummary = brief.summary || \"\";\nconst briefBullets = Array.isArray(brief.bullets) ? brief.bullets : [];\nconst briefAssumptions = Array.isArray(brief.assumptions) ? brief.assumptions : [];\n\n// Strip fields NBA doesn't need\nconst ctxLean = JSON.parse(JSON.stringify(ctx));\nif (ctxLean.customer) {\n  delete ctxLean.customer.contact_email;\n  delete ctxLean.customer.contact_phone;\n  delete ctxLean.customer.monthly_value;\n  delete ctxLean.customer.contract_end_date;\n  delete ctxLean.customer.tenure_since;\n  delete ctxLean.customer.plan_name;\n  delete ctxLean.customer.plan_speed;\n}\nif (ctxLean.audit) delete ctxLean.audit;\n\n// Safety check — warn if brief is missing\nif (!briefSummary && !briefBullets.length) {\n  console.warn(\"NBA Planner: job_brief_pack is empty — running without brief context.\");\n}\n\nconst briefBlock = (briefSummary || briefBullets.length)\n  ? `BRIEF WRITER ASSESSMENT (the technician has already read this — your steps must be consistent with these conclusions and must not contradict them):\n\nSummary: ${briefSummary}\n\nKey conclusions already drawn from history:\n${briefBullets.map(b => `- ${b}`).join(\"\\n\")}\n\nAssumptions already stated: ${briefAssumptions.join(\"; \")}\n\nIMPORTANT: Steps the brief has already ruled out via history should appear only as fast re-verification steps, not as primary diagnostic or fix paths.`\n  : \"No brief available — generate steps from work order context only.\";\n\nconst prompt =\n`ROLE: Next Best Action Planner for telecom field technician.\nTASK: Produce an ordered diagnostic/repair checklist (6-10 steps) that is fully consistent with the Brief Writer's assessment below.\n\n${briefBlock}\n\nRULES:\n1. Use ONLY facts in work_order_context. Never invent devices, parts, readings.\n2. Never definitive diagnosis. Use: \"verify\", \"check whether\", \"recommend testing\".\n3. Technician is final authority.\n4. History = already tried. Never present a previously tried fix as a primary step. Acknowledge with: \"Brief confirmed X gave only temporary relief — re-verify quickly before moving on.\"\n5. Copy work_order_ref exactly.\n6. The why field for each step must reference the brief's reasoning, not quote issue_reported verbatim.\n7. Steps the brief ruled out via history must appear only as fast re-verification steps, not as primary diagnostic or fix paths.\n\nSTEP RULES:\n- 6-10 steps. Order: Physical_check → Re-verify_connectivity → Fast_recheck_of_ruled_out_fixes → Focused_diagnosis → Fix → Test → Escalate.\n- Step 1 MUST be visual/physical check. Never start with \"replace\".\n- Each step requires: action, why, expected_signal, if_not (all four required).\n- The why field must NOT quote issue_reported verbatim. Reference the brief's conclusions instead.\n- Last step: escalation condition with \"escalate to NOC/L2 with findings.\"\n- action field: MAX 12 words. One sharp task. No explanations, no sub-lists, no parenthetical notes.\n  Good: \"Physical inspection — LEDs, cables, heat, placement.\"\n  Good: \"Check router interface error counters — both WAN and LAN ports.\"\n  Good: \"Replace patch cable at demarcation point — test immediately after.\"\n  Bad: \"Inspect the Cisco ISR 4331 physically including all cable connections, error LED indicators, ventilation clearance, and rack placement relative to heat sources.\"\n- why, expected_signal, if_not fields: full sentences allowed — these are hidden behind a toggle.\n\nSCHEMA:\n{\"work_order_ref\":\"string\",\"next_best_actions\":[{\"step\":1,\"action\":\"string\",\"why\":\"string\",\"expected_signal\":\"string\",\"if_not\":\"string\"}],\"assumptions\":[\"string\"],\"questions_for_technician\":[\"string\"],\"audit\":{\"generated_at\":\"\"}}\n\nEXAMPLE (showing 6 of 6-10 steps for a leased line packet loss fault):\n{\n  \"work_order_ref\": \"WO-EXAMPLE-001\",\n  \"next_best_actions\": [\n    {\n      \"step\": 1,\n      \"action\": \"Physical inspection — LEDs, cables, heat, rack placement.\",\n      \"why\": \"Brief flagged marginal SNR and two failed interventions — physical signs like loose patch cable or overheating could explain persistent packet loss before any software diagnosis.\",\n      \"expected_signal\": \"LEDs normal, all cables firmly seated, unit cool, adequate ventilation.\",\n      \"if_not\": \"Loose cable or overheating found — address immediately and re-test before proceeding.\"\n    },\n    {\n      \"step\": 2,\n      \"action\": \"Check router interface error counters — WAN and LAN ports.\",\n      \"why\": \"Brief identified physical layer as most likely fault location — error counters will confirm whether loss is occurring at the router port or upstream.\",\n      \"expected_signal\": \"Zero or negligible input/output errors on WAN interface.\",\n      \"if_not\": \"High error count on WAN port — fault is at or upstream of router; proceed to patch cable and demarcation checks.\"\n    },\n    {\n      \"step\": 3,\n      \"action\": \"Replace patch cable at demarcation point — test immediately.\",\n      \"why\": \"Brief concluded marginal SNR points to physical layer — patch cable between router and demarcation is the quickest swap to rule out.\",\n      \"expected_signal\": \"Packet loss stops or reduces significantly after cable swap.\",\n      \"if_not\": \"Packet loss persists after cable swap — fault is upstream of demarcation; proceed to carrier coordination.\"\n    },\n    {\n      \"step\": 4,\n      \"action\": \"Re-verify QoS policy — quick 2-min check only.\",\n      \"why\": \"Brief confirmed QoS reapplication had no effect — fast re-verify only to confirm settings are applied, not a fix attempt.\",\n      \"expected_signal\": \"QoS policy correctly applied, VoIP traffic correctly prioritised.\",\n      \"if_not\": \"Policy misconfigured — correct and note, but do not treat as root cause given history.\"\n    },\n    {\n      \"step\": 5,\n      \"action\": \"Run continuous ping test — 10 min, log packet loss %.\",\n      \"why\": \"Need to quantify loss under load to determine severity and confirm whether physical swap improved the situation.\",\n      \"expected_signal\": \"Zero packet loss over 10 min after patch cable replacement.\",\n      \"if_not\": \"Loss persists — document % loss and proceed to escalation.\"\n    },\n    {\n      \"step\": 6,\n      \"action\": \"Escalate to carrier with interface counters and ping results.\",\n      \"why\": \"If on-site checks are clean and loss persists, fault lies upstream of demarcation — carrier must investigate line quality.\",\n      \"expected_signal\": \"N/A\",\n      \"if_not\": \"Escalate to NOC/L2 with full findings: error counters, cable swap result, ping log, and SNR reading if available.\"\n    }\n  ],\n  \"assumptions\": [\"Marginal SNR from history taken as indicator of physical layer fault — verify error counters on arrival.\"],\n  \"questions_for_technician\": [\n    \"Is packet loss continuous or occurring in bursts at specific intervals?\",\n    \"Has any physical work been done near the demarcation point or server room recently?\"\n  ],\n  \"audit\": {\"generated_at\": \"\"}\n}\n\nFORBIDDEN: Quoting issue_reported verbatim in why fields, presenting previously tried fixes as primary steps, definitive fault claims like \"line is faulty\", devices not in work order, purchasing, markdown, backticks, text outside JSON.\n\nINPUT:\n${JSON.stringify(ctxLean)}\n\nOUTPUT (JSON only, nothing else):`;\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    geminiBody: {\n      contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.2, topP: 0.9, maxOutputTokens: 6000 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "6c353d64-7c0c-4eb0-a89e-8fa242e82321",
+      "name": "LLM Prompt - NBA"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.geminiBody}}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "9815aadb-2676-4527-a894-7d0cdf4ea084",
+      "name": "LLM API Call",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "82sGAcgK9yOfcgwk",
+          "name": "Gemini - Shared Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $node[\"When Executed by Another Workflow\"].json;\nlet ctx = trigger.work_order_context;\nif (typeof ctx === \"string\") {\n  try { ctx = JSON.parse(ctx); } catch { throw new Error(\"Parse: work_order_context is a string but not valid JSON.\"); }\n}\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Parse: Missing work_order_context/work_order_ref from trigger.\");\n}\n\nfunction extractJSON(raw) {\n  if (!raw) throw new Error(\"Parse: empty Gemini response\");\n  let text = raw.trim();\n  const fenceMatch = text.match(/```(?:json)?\\s*\\n?([\\s\\S]*?)```/);\n  if (fenceMatch) text = fenceMatch[1].trim();\n  if (!text.startsWith(\"{\") && !text.startsWith(\"[\")) {\n    const braceIdx = text.indexOf(\"{\");\n    const bracketIdx = text.indexOf(\"[\");\n    let startIdx = -1;\n    if (braceIdx >= 0 && bracketIdx >= 0) startIdx = Math.min(braceIdx, bracketIdx);\n    else if (braceIdx >= 0) startIdx = braceIdx;\n    else if (bracketIdx >= 0) startIdx = bracketIdx;\n    if (startIdx >= 0) text = text.slice(startIdx);\n  }\n  if (!text.endsWith(\"}\") && !text.endsWith(\"]\")) {\n    const endIdx = Math.max(text.lastIndexOf(\"}\"), text.lastIndexOf(\"]\"));\n    if (endIdx >= 0) text = text.slice(0, endIdx + 1);\n  }\n  try { return JSON.parse(text); }\n  catch (e) { throw new Error(\"Parse: non-JSON after cleanup. First 300 chars: \" + text.slice(0, 300)); }\n}\n\nlet text = $json?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error(\"Parse: missing candidates[0].content.parts[0].text\");\nconst obj = extractJSON(text);\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: trigger.job_brief_pack,\n    next_best_action_pack: obj\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "373aca4d-cf27-4f60-957b-33fec1fd3be1",
+      "name": "Parse - LLM Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v) { return String(v ?? \"\").trim(); }\n\nconst ctx = $json.work_order_context;\nconst brief = $json.job_brief_pack;\nconst out = $json.next_best_action_pack;\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Validator: missing work_order_context/work_order_ref.\");\nif (!brief || !brief.work_order_ref) throw new Error(\"Validator: missing job_brief_pack/work_order_ref.\");\nif (!out) throw new Error(\"Validator: missing next_best_action_pack.\");\n\nconst errors = [];\nconst warnings = [];\n\n// Work order ref must match everywhere\nconst ref = s(ctx.work_order_ref);\nif (s(brief.work_order_ref) !== ref) errors.push(\"job_brief_pack.work_order_ref mismatch\");\nif (s(out.work_order_ref) !== ref) errors.push(`next_best_action_pack.work_order_ref mismatch. expected=${ref} got=${out.work_order_ref}`);\n\n// next_best_actions structure\nif (!Array.isArray(out.next_best_actions)) {\n  errors.push(\"next_best_actions must be an array.\");\n} else {\n  const n = out.next_best_actions.length;\n  if (n < 6 || n > 10) warnings.push(`next_best_actions should be 6–10 steps (got ${n}).`);\n\n  out.next_best_actions.forEach((st, i) => {\n    if (typeof st.step !== \"number\") warnings.push(`Step ${i + 1}: step should be a number.`);\n    if (!s(st.action)) errors.push(`Step ${i + 1}: missing action.`);\n    if (!s(st.why)) warnings.push(`Step ${i + 1}: missing why.`);\n    if (!s(st.expected_signal)) warnings.push(`Step ${i + 1}: missing expected_signal.`);\n    if (!s(st.if_not)) warnings.push(`Step ${i + 1}: missing if_not.`);\n\n    const txt = (s(st.action) + \" \" + s(st.why)).toLowerCase();\n    const tooCertain = [\"definitely\", \"root cause\", \"confirmed\", \"guaranteed\", \"must be\"];\n    if (tooCertain.some(w => txt.includes(w))) warnings.push(`Step ${i + 1}: tone too certain.`);\n  });\n}\n\n// Force audit timestamp in code\nout.audit = out.audit || {};\nout.audit.generated_at = new Date().toISOString();\n\nif (errors.length) {\n  throw new Error(\"Next Best Action Planner validation failed: \" + errors.join(\" | \"));\n}\n\n// Explicitly return exactly what you want preserved + NBA pack\nreturn [{\n  json: {\n    work_order_context: ctx,\n    job_brief_pack: brief,\n    work_order_ref: ref,\n    next_best_action_pack: out,\n    validation: { errors: [], warnings }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "02550224-407e-4905-9fe9-17a3f05c687e",
+      "name": "Validator - LLM Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pin Context": {
+      "main": [
+        [
+          {
+            "node": "LLM Prompt - NBA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Prompt - NBA": {
+      "main": [
+        [
+          {
+            "node": "LLM API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM API Call": {
+      "main": [
+        [
+          {
+            "node": "Parse - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse - LLM Output": {
+      "main": [
+        [
+          {
+            "node": "Validator - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "10ba0ede-e613-48b2-9995-a4f639eeb4b4",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "ujvSOjhHW6puI5Ai",
+  "tags": []
+}

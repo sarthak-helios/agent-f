@@ -1,0 +1,170 @@
+{
+  "name": "FSM – MicroAgent 07 – Closure Interviewer",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b6a9c02c-77f9-4d3b-abcf-fda5b3e18ea4",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Pin Context — Closure Interviewer\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nconst note = ($json.tech_closure_note || \"\").trim();\n\n// Defensive parse — nba_checklist may arrive stringified\nlet nba_checklist = $json.nba_checklist || [];\nif (typeof nba_checklist === \"string\") {\n  try { nba_checklist = JSON.parse(nba_checklist); } catch(e) { nba_checklist = []; }\n}\nif (!Array.isArray(nba_checklist)) nba_checklist = [];\n\nif (!ctx || !ctx.work_order_ref) {\n  throw new Error(\"Missing work_order_context/work_order_ref.\");\n}\nif (!note) {\n  throw new Error(\"Missing tech_closure_note. Paste/provide closure note before calling Closure Interviewer.\");\n}\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note: note,\n    nba_checklist\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "dba6d7bc-e012-47fb-9a0d-9dc8b5a295ec",
+      "name": "Pin Context"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// MicroAgent 07 — Closure Extractor (HARDENED + OPTIMIZED v2)\n// ═══════════════════════════════════════════════════════════════\nconst ctx = $json.work_order_context;\nconst note = $json.tech_closure_note;\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Missing work_order_context.\");\nif (!note) throw new Error(\"Missing tech_closure_note.\");\n\n// Build checklist block\nlet checklistBlock = \"\";\nif (nba_checklist.length > 0) {\n  const lines = nba_checklist.map(function(item) {\n    const status = item.completed ? \"DONE\" : \"SKIPPED/UNKNOWN\";\n    const notePart = item.note ? \" | Tech note: \" + item.note : \"\";\n    return \"  Step \" + item.step + \" [\" + status + \"]: \" + item.action + notePart;\n  });\n  checklistBlock = `\n\nnba_checklist_results (checkbox state from UI — may not be fully captured; cross-reference with closure note text to infer what was actually done):\n${lines.join(\"\\n\")}\nIMPORTANT: If a step shows SKIPPED/UNKNOWN but the closure note describes that action being performed, treat it as DONE and include it in actions_taken. Checkbox state is unreliable — the note is the authoritative source.`;\n}\n\nconst prompt =\n`You are the Closure Extractor for a telecom field service system.\n\nTASK: Extract structured closure fields from the technician's closure note. Your output feeds directly into a back-office system — accuracy and correct categorisation matter more than completeness.\n\nHARD RULES:\n1. Use ONLY the technician_closure_note as your source of truth. nba_checklist_results are a secondary cross-reference only.\n2. work_order_context is background only — do NOT copy any field from it into findings, actions_taken, or tests_and_results. Asset location, customer name, plan speed, issue_reported are already known to back office — do not repeat them.\n3. findings = only what the technician DISCOVERED or OBSERVED on site that was not already known from the work order. Physical conditions found, anomalies detected, symptoms reproduced.\n4. actions_taken = only TECHNICAL interventions performed on the equipment. Exclude: arrival procedures, customer conversations, advice given, monitoring requests. These are not technical actions.\n5. tests_and_results = measurable checks with their outcome. Each entry must contain both the test AND its result in one string. Never write a test without its result.\n6. parts_used = flat string array only. Each entry is a plain string: part name and quantity if mentioned. Use [] if none. NEVER use objects or nested fields.\n7. outcome — pick exactly one:\n   - \"resolved\" → root cause fixed, tech is confident, no monitoring needed\n   - \"temp fix\" → service restored but durability uncertain, OR tech asked customer to monitor, OR words like \"improved\", \"seems stable\", \"monitor for X hours/days\" appear\n   - \"unresolved\" → issue persists after all steps, no fix achieved\n   - \"no access\" → could not enter premises\n   - \"unknown\" → outcome genuinely unclear from the note\n   CRITICAL: \"monitor for 24-48 hours\", \"issue improved\", \"service restored\" = \"temp fix\" NOT \"resolved\". Only use \"resolved\" when the tech expresses full confidence with no monitoring caveat.\n8. repeat_visit_required = technician's explicit statement only. \"No repeat visit needed\" → \"no\". Not mentioned → \"unknown\".\n9. repeat_visit_reason = required if repeat_visit_required is \"yes\". Include what is needed for next visit. Empty string if \"no\".\n10. questions_for_technician = only if genuinely unclear information that back office needs. Leave [] if note is complete.\n\nCATEGORISATION EXAMPLES:\n\nfindings GOOD: \"High input error count on WAN interface — 3% packet loss confirmed\", \"Patch cable between router and demarcation point visibly kinked\", \"Interface error counters stable after cable replacement\", \"No errors in router system log\"\nfindings BAD: \"Router located in server room\" (from work order — already known), \"Visited site and met customer\" (procedure), \"Customer has Cisco ISR 4331\" (from work order)\n\nactions_taken GOOD: \"Replaced patch cable between Cisco ISR 4331 and demarcation point\", \"Reseated SFP module on WAN interface\"\nactions_taken BAD: \"Arrived on site and introduced myself\", \"Explained issue to customer\", \"Advised customer to call if issue returns\", \"Checked rack placement\"\n\ntests_and_results GOOD: \"Continuous ping test (10 min, pre-fix) — 3% packet loss confirmed\", \"Continuous ping test (10 min, post cable swap) — zero packet loss\"\ntests_and_results BAD: \"Did ping test\" (no result), \"Checked interface\" (no result), \"Ran diagnostics\" (no result)\n\noutcome GOOD: note says \"service restored, asked customer to monitor for 48 hours\" → \"temp fix\"\noutcome BAD: note says \"service restored, asked customer to monitor for 48 hours\" → \"resolved\"\n\nSCHEMA (return this exact structure):\n{\n  \"work_order_ref\": \"string\",\n  \"closure_fields\": {\n    \"findings\": [\"string\"],\n    \"actions_taken\": [\"string\"],\n    \"tests_and_results\": [\"string\"],\n    \"parts_used\": [\"string\"],\n    \"outcome\": \"resolved|temp fix|unresolved|no access|unknown\",\n    \"repeat_visit_required\": \"yes|no|unknown\",\n    \"repeat_visit_reason\": \"string\"\n  },\n  \"questions_for_technician\": [\"string\"]\n}\n\nwork_order_context (background only — do not copy fields into output):\n${JSON.stringify(ctx)}\n\ntechnician_closure_note (authoritative source):\n${note}${checklistBlock}\n\nOUTPUT (JSON only, nothing else):`;\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note: note,\n    nba_checklist,\n    geminiBody: {\n      contents: [{ role: \"user\", parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.1, topP: 0.9, maxOutputTokens: 2000 }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "81bd7abd-0da9-4476-8f44-3b42d5a0909b",
+      "name": "LLM Prompt - CI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.geminiBody}}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "6e60e2c0-546e-4405-859f-c6702694556e",
+      "name": "LLM API Call",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "82sGAcgK9yOfcgwk",
+          "name": "Gemini - Shared Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Parse — Closure Extractor Response\n// ═══════════════════════════════════════════════════════════════\n\n// LLM API Call discards upstream fields — read them from the prompt node\nconst upstream = $node[\"LLM Prompt - CI\"].json;\n\nconst ctx = upstream.work_order_context;\nconst tech_closure_note = (upstream.tech_closure_note || \"\").trim();\nlet nba_checklist = upstream.nba_checklist || [];\nif (typeof nba_checklist === \"string\") {\n  try { nba_checklist = JSON.parse(nba_checklist); } catch(e) { nba_checklist = []; }\n}\nif (!Array.isArray(nba_checklist)) nba_checklist = [];\n\nif (!ctx || !ctx.work_order_ref) throw new Error(\"Parse MicroAgent 07: missing work_order_context.\");\n\n// Extract and clean Gemini response text\nlet text = $json?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error(\"Parse MicroAgent 07: missing candidates[0].content.parts[0].text\");\ntext = text.trim();\n\nif (text.startsWith(\"```\")) {\n  text = text.replace(/^```[a-zA-Z]*\\n?/, \"\").replace(/```$/, \"\").trim();\n}\n\nlet obj;\ntry {\n  obj = JSON.parse(text);\n} catch(e) {\n  throw new Error(\"Parse MicroAgent 07: non-JSON after stripping fences. First 300 chars: \" + text.slice(0, 300));\n}\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: obj\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "8e5cffd7-0797-4d4b-9149-b4735d57cc65",
+      "name": "Parse - LLM Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// Validator — Closure Extractor\n// ═══════════════════════════════════════════════════════════════\nfunction s(v) { return String(v ?? \"\").trim(); }\n\nconst ctx = $json.work_order_context;\nconst out = $json.closure_extraction;\nconst tech_closure_note = ($json.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\n\nif (!ctx?.work_order_ref) throw new Error(\"Validator: missing work_order_context.work_order_ref\");\nif (!out?.work_order_ref) throw new Error(\"Validator: missing closure_extraction.work_order_ref\");\n\nconst errors = [];\nconst warnings = [];\n\nif (s(out.work_order_ref) !== s(ctx.work_order_ref)) {\n  errors.push(`work_order_ref mismatch. input=${ctx.work_order_ref} output=${out.work_order_ref}`);\n}\n\nconst cf = out.closure_fields;\nif (!cf) errors.push(\"Missing closure_fields.\");\n\nconst allowedOutcomes = new Set([\"resolved\", \"temp fix\", \"unresolved\", \"no access\", \"unknown\"]);\nconst allowedRepeat = new Set([\"yes\", \"no\", \"unknown\"]);\n\nif (cf) {\n  if (!Array.isArray(cf.findings)) warnings.push(\"findings should be an array.\");\n  if (!Array.isArray(cf.actions_taken)) warnings.push(\"actions_taken should be an array.\");\n  if (!Array.isArray(cf.tests_and_results)) warnings.push(\"tests_and_results should be an array.\");\n  if (!Array.isArray(cf.parts_used)) {\n    warnings.push(\"parts_used should be an array.\");\n  } else if (cf.parts_used.some(p => typeof p === \"object\" && p !== null)) {\n    // Gemini returned objects instead of strings — flatten to strings\n    warnings.push(\"parts_used contained objects — auto-flattened to strings.\");\n    cf.parts_used = cf.parts_used.map(p =>\n      typeof p === \"object\" && p !== null\n        ? [p.name, p.qty ? `x${p.qty}` : \"\", p.notes || \"\"].filter(Boolean).join(\" \")\n        : String(p)\n    );\n  }\n  if (!allowedOutcomes.has(s(cf.outcome))) {\n    warnings.push(\"outcome not in allowed set: \" + s(cf.outcome));\n  }\n  if (!allowedRepeat.has(s(cf.repeat_visit_required))) {\n    warnings.push(\"repeat_visit_required not in allowed set: \" + s(cf.repeat_visit_required));\n  }\n  if (s(cf.repeat_visit_required) === \"unknown\" && (!out.questions_for_technician || out.questions_for_technician.length === 0)) {\n    warnings.push(\"repeat_visit_required is unknown but no questions_for_technician provided.\");\n  }\n  if (s(cf.repeat_visit_required) === \"yes\" && !s(cf.repeat_visit_reason)) {\n    warnings.push(\"repeat_visit_required is yes but repeat_visit_reason is empty.\");\n  }\n  // Cross-check: if tech completed NBA actions but actions_taken is empty, flag it\n  const doneCount = nba_checklist.filter(x => x.completed).length;\n  if (doneCount > 0 && Array.isArray(cf.actions_taken) && cf.actions_taken.length === 0) {\n    warnings.push(`NBA checklist has ${doneCount} completed actions but actions_taken is empty.`);\n  }\n}\n\nif (errors.length) throw new Error(\"Closure Extractor validation failed: \" + errors.join(\" | \"));\n\nreturn [{\n  json: {\n    work_order_context: ctx,\n    tech_closure_note,\n    nba_checklist,\n    closure_extraction: out,\n    audit: { generated_at: new Date().toISOString() },\n    validation: { errors: [], warnings }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "da791c9b-6610-445d-9941-1bdd24f6e28c",
+      "name": "Validator - LLM Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pin Context": {
+      "main": [
+        [
+          {
+            "node": "LLM Prompt - CI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Prompt - CI": {
+      "main": [
+        [
+          {
+            "node": "LLM API Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM API Call": {
+      "main": [
+        [
+          {
+            "node": "Parse - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse - LLM Output": {
+      "main": [
+        [
+          {
+            "node": "Validator - LLM Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "737128cc-0094-4f96-bf6d-5d56ba6ac95d",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "tIqZQDeJORF8Cmsr",
+  "tags": []
+}

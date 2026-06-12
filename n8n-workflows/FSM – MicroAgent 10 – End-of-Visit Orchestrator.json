@@ -1,0 +1,57 @@
+{
+  "name": "FSM – MicroAgent 10 – End-of-Visit Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d10c9cea-f2e6-41ee-8f28-88aaae89ddea",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "function s(v){ return String(v ?? \"\").trim(); }\nconst ctx = $json.work_order_context;\nconst ce  = $json.closure_extraction;\nconst bo  = $json.back_office_summary_pack;\nconst rv  = $json.repeat_visit_pack || null;\nconst nba_checklist = Array.isArray($json.nba_checklist) ? $json.nba_checklist : [];\nif (!ctx?.work_order_ref) throw new Error(\"Assembler: missing work_order_context/work_order_ref\");\nif (!ce?.work_order_ref) throw new Error(\"Assembler: missing closure_extraction/work_order_ref\");\nif (!bo?.work_order_ref) throw new Error(\"Assembler: missing back_office_summary_pack/work_order_ref\");\nconst ref = s(ctx.work_order_ref);\nif (s(ce.work_order_ref) !== ref) throw new Error(\"Assembler: closure_extraction ref mismatch\");\nif (s(bo.work_order_ref) !== ref) throw new Error(\"Assembler: back_office_summary ref mismatch\");\nif (rv?.work_order_ref && s(rv.work_order_ref) !== ref) throw new Error(\"Assembler: repeat_visit_pack ref mismatch\");\n\n// Compute checklist summary stats\nvar nba_summary = null;\nif (nba_checklist.length > 0) {\n  var done = nba_checklist.filter(function(x){ return x.completed; }).length;\n  nba_summary = {\n    total: nba_checklist.length,\n    completed: done,\n    skipped: nba_checklist.length - done,\n    actions: nba_checklist\n  };\n}\n\nconst end_of_visit_pack = {\n  work_order_ref: ref,\n  generated_at: new Date().toISOString(),\n  work_order_context: ctx,\n  closure_extraction: ce,\n  back_office_summary_pack: bo,\n  nba_checklist_report: nba_summary,\n  repeat_visit: {\n    required: s(ce?.closure_fields?.repeat_visit_required || \"unknown\"),\n    pack: rv\n  },\n  audit: {\n    assembled_at: new Date().toISOString(),\n    assembled_by: \"FWOS – End-of-Visit Assembler\"\n  }\n};\nreturn [{ json: { end_of_visit_pack } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "eadec4df-e333-44bc-b364-6a892e6a7a2b",
+      "name": "Pin Context"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Pin Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8600d555-286e-4536-9bbc-3bb3d0c2def9",
+  "meta": {
+    "instanceId": "305094ff414d0433e04dfa1a913921deef7b7872ba3019c46075b5cf47b5b454"
+  },
+  "id": "o05apcJS1goOVnRB",
+  "tags": []
+}
