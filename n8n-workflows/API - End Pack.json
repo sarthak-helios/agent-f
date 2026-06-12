@@ -297,7 +297,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $json.body || $json;\nconst workorderid = String(body.workorderid || \"\").trim();\nconst tech_closure_note = String(body.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray(body.nba_checklist) ? body.nba_checklist : [];\nif (!workorderid) throw new Error(\"Missing workorderid\");\nif (!tech_closure_note) throw new Error(\"Missing tech_closure_note\");\nreturn [{ json: { workorderid, tech_closure_note, nba_checklist } }];"
+        "jsCode": "const body = $json.body || $json;\nconst workorderid = String(body.workorderid || \"\").trim();\nconst tech_closure_note = String(body.tech_closure_note || \"\").trim();\nconst nba_checklist = Array.isArray(body.nba_checklist) ? body.nba_checklist : [];\nif (!workorderid) throw new Error(\"Missing workorderid\");\nif (!tech_closure_note) throw new Error(\"Missing tech_closure_note\");\nreturn [{ json: { workorderid, tech_closure_note, nba_checklist, domain_config: body.domain_config || {} } }];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

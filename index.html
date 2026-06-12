@@ -25,6 +25,17 @@
   <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body>
+<section id="loginView" style="display:none">
+  <div class="login-card">
+    <h1>FieldBrief.ai</h1>
+    <form id="loginForm">
+      <input id="loginUsername" type="text" placeholder="Username" autocomplete="username" />
+      <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" />
+      <p id="loginError" style="display:none;color:red"></p>
+      <button type="submit">Sign In</button>
+    </form>
+  </div>
+</section>
 
 <div class="app-shell">
 
@@ -36,6 +47,16 @@
       <button class="sidebar-collapse-btn" id="sidebarCollapse" title="Collapse sidebar">◀</button>
     </div>
     <nav class="sidebar-nav">
+<div id="adminPanel" style="display:none; margin:16px;">
+  <details>
+    <summary>Upload Work Orders (CSV)</summary>
+    <select id="csvTargetUser"></select>
+    <input type="file" id="csvFile" accept=".csv" />
+    <button id="csvUploadBtn">Upload</button>
+    <p id="csvResult"></p>
+  </details>
+</div>
+
       <a href="#" class="sidebar-nav-item active" data-nav="home">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         Home
@@ -360,7 +381,7 @@
   </div>
 </div>
 
-<script src="demo-seed.js"></script>
+
 <script src="app.js"></script>
 </body>
 </html>
